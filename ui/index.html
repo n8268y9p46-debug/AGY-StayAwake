@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Antigravity</title>
+<style>
+  :root {
+    --bg-shell: #121213;
+    --bg-canvas: #080809;
+    --bg-surface: #141416;
+    --bg-surface-2: #1b1b1e;
+    --bg-hover: #212125;
+    --border-subtle: #1e1e22;
+    --border-default: #28282e;
+    --text-primary: #ededf0;
+    --text-secondary: #9898a2;
+    --text-muted: #64646e;
+    --accent-blue: #4c8dff;
+    --accent-green: #3ecf8e;
+    --accent-amber: #f5a524;
+    --accent-red: #f36c6c;
+    --font-sans: "Segoe UI", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-shell);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Custom scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #26262c; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3a44; }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    background: var(--bg-shell);
+  }
+
+  /* Top Menu Bar */
+  .menubar {
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 0 12px;
+    background: var(--bg-shell);
+    flex-shrink: 0;
+  }
+
+  .menu-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .menu-item {
+    cursor: default;
+    padding: 3px 6px;
+    border-radius: 4px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .menu-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .drag-spacer {
+    flex: 1;
+    height: 100%;
+  }
+
+  .win-controls {
+    display: flex;
+    height: 100%;
+    -webkit-app-region: no-drag;
+  }
+
+  .win-btn {
+    width: 42px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .win-btn:hover { background: #252529; color: var(--text-primary); }
+  .win-btn.close:hover { background: #c42b1c; color: #fff; }
+
+  /* Second Toolbar */
+  .toolbar {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px 4px 14px;
+    flex-shrink: 0;
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+  }
+
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #18181b;
+    border: 1px solid #242429;
+  }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    box-shadow: 0 0 0 0 rgba(76, 141, 255, 0.7);
+    animation: pulseBlue 2s infinite;
+    flex-shrink: 0;
+  }
+
+  .pulse-dot.paused {
+    background: var(--accent-amber);
+    animation: none;
+    box-shadow: none;
+  }
+
+  @keyframes pulseBlue {
+    0% { box-shadow: 0 0 0 0 rgba(76, 141, 255, 0.7); }
+    70% { box-shadow: 0 0 0 6px rgba(76, 141, 255, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(76, 141, 255, 0); }
+  }
+
+  /* Main Body */
+  .workspace {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    padding: 0 8px 8px 0;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 242px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 2px 10px 8px 10px;
+    background: var(--bg-shell);
+    transition: width 0.18s ease, padding 0.18s ease, opacity 0.15s;
+    overflow: hidden;
+  }
+
+  .sidebar.collapsed {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+  }
+
+  .new-chat-btn {
+    width: 100%;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid #29292e;
+    background: #1f1f23;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .new-chat-btn:hover { background: #28282e; border-color: #36363e; }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    color: #c8c8d0;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .nav-item:hover { background: var(--bg-hover); }
+
+  .sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    margin-top: 14px;
+    padding-right: 2px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    padding: 6px 8px 6px 8px;
+    margin-top: 8px;
+  }
+
+  .conv-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.12s;
+    margin-bottom: 2px;
+  }
+  .conv-item:hover { background: #1a1a1e; }
+  .conv-item.active { background: #1e1e23; }
+
+  .conv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .conv-title {
+    font-size: 12.5px;
+    color: #d8d8df;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .conv-item.active .conv-title { color: #ffffff; font-weight: 500; }
+
+  .conv-time {
+    font-size: 11px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .conv-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .project-folder {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+  }
+
+  .project-children {
+    padding-left: 14px;
+  }
+
+  .sidebar-footer {
+    padding-top: 8px;
+    border-top: 1px solid #1b1b1f;
+  }
+
+  /* Main Canvas Card */
+  .canvas {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Active Task Sticky Bar */
+  .task-header {
+    height: 44px;
+    padding: 0 20px;
+    border-bottom: 1px solid #151519;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(10, 10, 12, 0.92);
+    backdrop-filter: blur(8px);
+    flex-shrink: 0;
+  }
+
+  .task-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .task-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .step-badge {
+    font-size: 11px;
+    color: #9bbcff;
+    background: rgba(76, 141, 255, 0.12);
+    border: 1px solid rgba(76, 141, 255, 0.24);
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .task-header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* Chat Stream */
+  .chat-stream {
+    flex: 1;
+    overflow-y: auto;
+    padding: 22px 24px 28px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .chat-inner {
+    width: 100%;
+    max-width: 820px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    user-select: text;
+  }
+
+  /* User Message Bubble */
+  .user-msg-wrap {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .user-msg {
+    max-width: 82%;
+    background: #1a1a1f;
+    border: 1px solid #282830;
+    border-radius: 14px;
+    padding: 11px 15px;
+    color: var(--text-primary);
+    line-height: 1.6;
+    font-size: 13.5px;
+  }
+
+  .user-msg .queued-tag {
+    display: inline-block;
+    font-size: 10.5px;
+    color: #9bbcff;
+    background: rgba(76, 141, 255, 0.14);
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-bottom: 5px;
+  }
+
+  /* Checklist Card */
+  .steps-card {
+    background: #101013;
+    border: 1px solid #1e1e24;
+    border-radius: 10px;
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .steps-card-title {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2px;
+  }
+
+  .step-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    transition: color 0.2s;
+  }
+  .step-row.done { color: var(--text-secondary); }
+  .step-row.active { color: var(--text-primary); font-weight: 500; }
+
+  .step-icon {
+    width: 15px;
+    height: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Thought Block */
+  .thought-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .thought-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    width: fit-content;
+    padding: 2px 4px;
+    border-radius: 5px;
+  }
+  .thought-toggle:hover { background: #151519; }
+
+  .shimmer-text {
+    background: linear-gradient(90deg, #777782 0%, #e4e4ec 50%, #777782 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 1.8s linear infinite;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+
+  .thought-body {
+    border-left: 2px solid #24242b;
+    padding: 4px 0 4px 13px;
+    margin-left: 6px;
+    color: #82828e;
+    font-size: 12.5px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+  }
+  .thought-body.collapsed { display: none; }
+
+  /* Tool Call Card */
+  .tool-card {
+    background: #101013;
+    border: 1px solid #1e1e24;
+    border-radius: 9px;
+    overflow: hidden;
+  }
+
+  .tool-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    color: #c9c9d2;
+    cursor: pointer;
+  }
+  .tool-header:hover { background: #15151a; }
+
+  .tool-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .tool-cmd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #a8a8b5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tool-status {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    flex-shrink: 0;
+  }
+  .tool-status.ok { color: var(--accent-green); }
+
+  .tool-body {
+    border-top: 1px solid #1a1a20;
+    background: #0b0b0d;
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #b4b4c0;
+    max-height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .tool-body.collapsed { display: none; }
+
+  .diff-add { color: #57d99a; background: rgba(62, 207, 142, 0.08); display: block; padding: 0 4px; }
+  .diff-del { color: #f47c7c; background: rgba(243, 108, 108, 0.08); display: block; padding: 0 4px; }
+  .diff-ctx { color: #7e7e8a; display: block; padding: 0 4px; }
+  .log-ok { color: #4ade80; }
+  .log-info { color: #60a5fa; }
+  .log-warn { color: #fbbf24; }
+
+  /* Assistant Prose */
+  .assistant-prose {
+    color: #e2e2e8;
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+  .assistant-prose p { margin-bottom: 10px; }
+  .assistant-prose strong { color: #ffffff; font-weight: 600; }
+  .assistant-prose code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: #1a1a20;
+    border: 1px solid #26262e;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #d7e3ff;
+  }
+  .assistant-prose pre {
+    background: #0e0e11;
+    border: 1px solid #1f1f26;
+    border-radius: 8px;
+    padding: 11px 13px;
+    overflow-x: auto;
+    margin: 8px 0 12px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: #cfd4e2;
+  }
+  .assistant-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 12px;
+  }
+  .assistant-prose th, .assistant-prose td {
+    border: 1px solid #23232a;
+    padding: 6px 10px;
+    text-align: left;
+  }
+  .assistant-prose th { background: #141418; color: #c8c8d4; }
+
+  .spinner {
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(76, 141, 255, 0.25);
+    border-top-color: var(--accent-blue);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Active Focus Footer Indicator */
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 4px 2px;
+  }
+
+  /* Bottom Composer (1:1 AGY style) */
+  .composer-area {
+    padding: 6px 24px 16px 24px;
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, rgba(8,8,9,0) 0%, #080809 22%);
+  }
+
+  .composer-box {
+    width: 100%;
+    max-width: 820px;
+    background: #121215;
+    border: 1px solid #24242a;
+    border-radius: 16px;
+    padding: 9px 12px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .composer-top-pills {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .ctx-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: default;
+    padding: 2px 5px;
+    border-radius: 5px;
+  }
+  .ctx-pill:hover { background: #1d1d22; color: var(--text-primary); }
+
+  .composer-input-wrap {
+    background: #0d0d10;
+    border: 1px solid #222228;
+    border-radius: 12px;
+    padding: 10px 12px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .composer-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 13.5px;
+    resize: none;
+    line-height: 1.45;
+  }
+  .composer-input::placeholder { color: #676773; }
+
+  .composer-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .composer-bottom-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .model-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: #d4d4dc;
+    position: relative;
+  }
+  .model-select:hover { background: #1f1f25; }
+
+  .quota-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+  }
+
+  .quota-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .composer-bottom-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .review-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 4px 8px;
+    border-radius: 7px;
+    cursor: default;
+  }
+  .review-pill:hover { background: #1d1d22; }
+
+  .stop-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: none;
+    background: #f2f2f5;
+    color: #0c0c0e;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.12s, background 0.12s;
+  }
+  .stop-btn:hover { background: #ffffff; transform: scale(1.04); }
+
+  .stop-btn.running::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    border-top-color: #60a5fa;
+    border-right-color: rgba(96, 165, 250, 0.35);
+    animation: spin 1.6s linear infinite;
+  }
+
+  /* Dropdown & Settings Modal */
+  .dropdown-menu {
+    position: absolute;
+    top: 32px;
+    right: 0;
+    width: 230px;
+    background: #18181c;
+    border: 1px solid #2b2b33;
+    border-radius: 10px;
+    padding: 5px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    z-index: 50;
+    display: none;
+  }
+  .dropdown-menu.open { display: block; }
+
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: #dcdce4;
+    cursor: pointer;
+  }
+  .dropdown-item:hover { background: #25252c; }
+  .dropdown-sep { height: 1px; background: #26262e; margin: 4px 6px; }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+
+  .modal {
+    width: 440px;
+    background: #151519;
+    border: 1px solid #2a2a32;
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  }
+
+  .modal-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-sub {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid #202026;
+    gap: 12px;
+  }
+  .setting-row:last-of-type { border-bottom: none; }
+
+  .setting-label { font-size: 13px; color: var(--text-primary); }
+  .setting-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+  .switch {
+    position: relative;
+    width: 38px;
+    height: 20px;
+    background: #2b2b33;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.16s;
+    flex-shrink: 0;
+  }
+  .switch.on { background: var(--accent-blue); }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.16s;
+  }
+  .switch.on::after { transform: translateX(18px); }
+
+  .select-dark {
+    background: #1e1e24;
+    color: var(--text-primary);
+    border: 1px solid #30303a;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    outline: none;
+  }
+
+  .modal-footer {
+    margin-top: 16px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .btn-primary {
+    background: #ededf2;
+    color: #0d0d10;
+    border: none;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn-primary:hover { background: #ffffff; }
+
+  .bg-banner {
+    background: rgba(76, 141, 255, 0.1);
+    border-bottom: 1px solid rgba(76, 141, 255, 0.22);
+    padding: 7px 20px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #b7d0ff;
+  }
+  .bg-banner.show { display: flex; }
+  .bg-banner button {
+    background: rgba(76, 141, 255, 0.2);
+    border: 1px solid rgba(76, 141, 255, 0.35);
+    color: #dce9ff;
+    border-radius: 5px;
+    padding: 2px 9px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Menu Bar (Draggable) -->
+  <div class="menubar pywebview-drag-region">
+    <div class="menu-left">
+      <span class="menu-item">AGY</span>
+      <span class="menu-item">工作区</span>
+      <span class="menu-item" id="menuToggleFullscreen">视图</span>
+      <span class="menu-item" id="menuOpenSettings">窗口</span>
+    </div>
+    <div class="drag-spacer pywebview-drag-region"></div>
+    <div class="win-controls">
+      <button class="win-btn" id="btnMin" title="最小化">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 5h8" stroke="currentColor" stroke-width="1.1"/></svg>
+      </button>
+      <button class="win-btn" id="btnMax" title="最大化">
+        <svg width="10" height="10" viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+      </button>
+      <button class="win-btn close" id="btnClose" title="关闭">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.1"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Second Toolbar -->
+  <div class="toolbar">
+    <div class="toolbar-left">
+      <!-- AGY A-arch SVG Logo -->
+      <div style="display:flex;align-items:center;padding:0 4px;" title="Antigravity">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <defs>
+            <linearGradient id="agyGrad" x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="100%" stop-color="#8b8b96"/>
+            </linearGradient>
+          </defs>
+          <path d="M12 3C9.6 3 7.6 6.8 5.2 14.5C4.4 17.1 3.7 19.2 4.9 20.1C6.1 21 7.6 19.4 8.6 16.8C9.7 14 10.7 12.6 12 12.6C13.3 12.6 14.3 14 15.4 16.8C16.4 19.4 17.9 21 19.1 20.1C20.3 19.2 19.6 17.1 18.8 14.5C16.4 6.8 14.4 3 12 3Z" fill="url(#agyGrad)"/>
+        </svg>
+      </div>
+      <button class="icon-btn" id="btnSidebar" title="切换侧边栏">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M6 2.5v11" stroke="currentColor" stroke-width="1.3"/>
+        </svg>
+      </button>
+      <button class="icon-btn" title="后退">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M10 3.5L5.5 8 10 12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" title="前进">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" title="搜索对话">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.3"/><path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="toolbar-right">
+      <div class="live-pill" id="livePill" title="防休眠与防关机保护状态">
+        <span class="pulse-dot" id="liveDot"></span>
+        <span id="liveStatusText">运行中 · 00:00:00</span>
+      </div>
+      <button class="icon-btn" id="btnMore" title="更多选项">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+          <circle cx="8" cy="3.5" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="8" cy="12.5" r="1.15"/>
+        </svg>
+      </button>
+
+      <div class="dropdown-menu" id="moreMenu">
+        <div class="dropdown-item" id="actToggleRun"><span>暂停 / 继续运行</span><span style="color:var(--text-muted)">Space</span></div>
+        <div class="dropdown-item" id="actNextScenario"><span>切换下一个仿真任务</span></div>
+        <div class="dropdown-item" id="actFullscreen"><span>全屏伪装模式</span><span style="color:var(--text-muted)">F11</span></div>
+        <div class="dropdown-sep"></div>
+        <div class="dropdown-item" id="actOpenSettings"><span>防关机与运行设置...</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <button class="new-chat-btn" id="btnNewChat">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>新建对话</span>
+      </button>
+
+      <div class="nav-item">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.25"/><path d="M8 5v3.2l2.2 1.3" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        <span>自动化</span>
+      </div>
+      <div class="nav-item">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5" stroke="currentColor" stroke-width="1.25"/><path d="M2.5 6.5h11" stroke="currentColor" stroke-width="1.25"/></svg>
+        <span>自定义</span>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="section-header"><span>置顶对话</span></div>
+
+        <div class="conv-item active" data-conv="live">
+          <div class="conv-row">
+            <span class="conv-title" id="sidebarLiveTitle">核心引擎内存泄漏排查与回归验证</span>
+            <span class="pulse-dot" id="sidebarPulse"></span>
+          </div>
+          <div class="conv-meta">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span>AI A</span>
+          </div>
+        </div>
+
+        <div class="conv-item" data-conv="hist1">
+          <div class="conv-row">
+            <span class="conv-title">Esports Manager 2026 Mod D...</span>
+            <span class="conv-time">8 小时</span>
+          </div>
+          <div class="conv-meta">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span>AI A</span>
+          </div>
+        </div>
+
+        <div class="conv-item" data-conv="hist2">
+          <div class="conv-row">
+            <span class="conv-title">Bannerlord Mod Fixes And S...</span>
+            <span class="conv-time">3 天</span>
+          </div>
+          <div class="conv-meta">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+            <span>AI A</span>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <span>项目</span>
+          <span style="display:flex;gap:8px;opacity:0.75">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+          </span>
+        </div>
+
+        <div class="project-folder">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+          <span>AI A</span>
+        </div>
+
+        <div class="project-children">
+          <div class="conv-item" data-conv="hist3">
+            <div class="conv-row">
+              <span class="conv-title">CUDA 算子量化与显存优化</span>
+              <span class="conv-time">1 天</span>
+            </div>
+          </div>
+          <div class="conv-item" data-conv="hist4">
+            <div class="conv-row">
+              <span class="conv-title">全量依赖安全审计与构建脚本</span>
+              <span class="conv-time">2 天</span>
+            </div>
+          </div>
+          <div class="conv-item" data-conv="hist5">
+            <div class="conv-row">
+              <span class="conv-title">Web Page Development ...</span>
+              <span class="conv-time">4 天</span>
+            </div>
+          </div>
+          <div class="conv-item" data-conv="hist6">
+            <div class="conv-row">
+              <span class="conv-title">Fixing Antigravity Data L...</span>
+              <span class="conv-time">4 天</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="nav-item" id="btnSettings">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.3" stroke="currentColor" stroke-width="1.25"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+          <span>设置</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Canvas -->
+    <main class="canvas">
+      <div class="bg-banner" id="bgBanner">
+        <span>后台仍有 1 个 Gemini 4 Neon 任务正在持续运行中（防休眠已开启）</span>
+        <button id="btnBackToLive">返回实时任务</button>
+      </div>
+
+      <div class="task-header" id="taskHeader">
+        <div class="task-header-left">
+          <span class="task-title" id="headerTitle">核心引擎内存泄漏排查与回归验证</span>
+          <span class="step-badge" id="headerStep">步骤 1/5</span>
+        </div>
+        <div class="task-header-right">
+          <span id="headerCycle">第 1 轮迭代</span>
+          <span id="headerTokens">18.4k tokens</span>
+        </div>
+      </div>
+
+      <div class="chat-stream" id="chatStream">
+        <div class="chat-inner" id="chatInner"></div>
+      </div>
+
+      <!-- Bottom Composer -->
+      <div class="composer-area">
+        <div class="composer-box">
+          <div class="composer-top-pills">
+            <span class="ctx-pill">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="8.5" rx="1.2" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 13.5h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+              此计算机 ⌄
+            </span>
+            <span class="ctx-pill">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 013.5 3h3l1.3 1.5h4.7A1.5 1.5 0 0114 6v5.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 11.5v-7z" stroke="currentColor" stroke-width="1.2"/></svg>
+              AI A ⌄
+            </span>
+            <span class="ctx-pill">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="4.5" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.2"/><circle cx="11.5" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M4.5 6v3a2.5 2.5 0 002.5 2.5h3" stroke="currentColor" stroke-width="1.2"/></svg>
+              本地检出 ⌄
+            </span>
+          </div>
+
+          <div class="composer-input-wrap">
+            <textarea class="composer-input" id="composerInput" rows="1" placeholder="输入任何问题，@ 提及，/ 执行动作"></textarea>
+            <div class="composer-bottom">
+              <div class="composer-bottom-left">
+                <button class="icon-btn" style="width:22px;height:22px" title="附加文件">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                </button>
+                <div class="model-select" id="modelSelect" title="点击切换显示模型">
+                  <span id="modelName">Gemini 4 Neon 高</span>
+                  <span style="opacity:0.7">⌄</span>
+                </div>
+                <div class="quota-group">
+                  <span class="quota-item" title="上下文窗口使用率">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><ellipse cx="8" cy="4" rx="5" ry="2" stroke="currentColor" stroke-width="1.2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4" stroke="currentColor" stroke-width="1.2"/></svg>
+                    <span id="ctxPct">14%</span>
+                  </span>
+                  <span class="quota-item" title="会话配额">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M8 5v3l2 1.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    <span id="quotaPct">63%</span>
+                  </span>
+                  <span class="quota-item" title="每日额度">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="3" width="11" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 6.5h11" stroke="currentColor" stroke-width="1.2"/></svg>
+                    <span id="dailyPct">90%</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="composer-bottom-right">
+                <span class="review-pill">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="1.8" stroke="currentColor" stroke-width="1.2"/></svg>
+                  请求审查 ⌄
+                </span>
+                <button class="icon-btn" title="语音输入">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="6" y="2.5" width="4" height="7" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M4 8a4 4 0 008 0M8 12v2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                </button>
+                <button class="stop-btn running" id="btnStopResume" title="点击暂停 / 继续仿真运行">
+                  <svg id="stopIcon" width="11" height="11" viewBox="0 0 12 12" fill="currentColor"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <div class="modal-title">
+      <span>防关机与仿真运行设置</span>
+      <button class="icon-btn" id="btnCloseModal">✕</button>
+    </div>
+    <div class="modal-sub">Windows 系统级防休眠保护默认已开启，关闭窗口时会自动释放。</div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">阻止系统休眠与息屏</div>
+        <div class="setting-desc">调用 Windows SetThreadExecutionState 保持屏幕与系统常亮</div>
+      </div>
+      <div class="switch on" id="swKeepAwake"></div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">拦截系统关机 / 重启提示</div>
+        <div class="setting-desc">触发 ShutdownBlockReason，在关机界面显示正在运行关键任务</div>
+      </div>
+      <div class="switch on" id="swBlockShutdown"></div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">防自动锁屏微保活</div>
+        <div class="setting-desc">每 45 秒发送 0 像素无感活动信号，防止超时进入屏保或锁屏</div>
+      </div>
+      <div class="switch on" id="swAntiIdle"></div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">仿真输出速度</div>
+        <div class="setting-desc">控制 Gemini 思考与流式打字的节奏</div>
+      </div>
+      <select class="select-dark" id="selSpeed">
+        <option value="0.7">慢速（更省资源）</option>
+        <option value="1" selected>标准（最逼真）</option>
+        <option value="1.6">快速</option>
+      </select>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-primary" id="btnSaveModal">完成</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MODELS = ["Gemini 4 Neon 高", "Gemini 4 Neon 中", "Gemini 4 Hydrogen 中"];
+  let modelIdx = 0;
+
+  const SCENARIOS = [
+    {
+      title: "核心引擎内存泄漏排查与回归验证",
+      userPrompt: "请对 `src/engine/` 下的分布式调度器与内存池执行全量排查，定位长时运行 6 小时后 RSS 内存持续增长的根因，修复后跑完完整压测与回归套件并输出性能对比报告。",
+      steps: [
+        "扫描调度器与连接池源码结构",
+        "分析 Heap Snapshot 与引用链",
+        "修复 ArenaAllocator 未释放句柄",
+        "执行压力测试与内存泄漏回归验证",
+        "生成优化基准对比报告"
+      ],
+      actions: [
+        {
+          thought: "先定位 `src/engine/` 目录中负责内存分配与任务调度的核心模块。用户反馈长时运行 6 小时后 RSS 持续攀升，这类问题通常出现在环形缓冲区未正确归还、回调闭包持有上下文引用，或对象池高水位回收策略失效。我先并行检查调度器和内存池实现。",
+          tool: {
+            kind: "read",
+            title: "已读取 src/engine/memory_pool.py (L1-L264)",
+            status: "264 行",
+            body: `class ArenaAllocator:\n    def __init__(self, block_size: int = 65536, max_cached: int = 512):\n        self._free_blocks = deque()\n        self._active_leases = {}  # <-- 注意：强引用表未设置 TTL 清理\n        self._high_water = 0\n\n    def acquire(self, task_id: str, size: int) -> memoryview:\n        buf = self._free_blocks.pop() if self._free_blocks else bytearray(max(size, self.block_size))\n        self._active_leases[task_id] = (buf, time.monotonic())\n        return memoryview(buf)[:size]`
+          },
+          prose: "初步阅读 `src/engine/memory_pool.py` 发现一个非常可疑的设计：`ArenaAllocator._active_leases` 使用了强引用字典缓存 `task_id -> (buf, timestamp)`。当异步任务因超时被取消时，如果未显式调用 `release(task_id)`，底层 `bytearray` 永远不会被回收到 `_free_blocks`。"
+        },
+        {
+          thought: "验证一下整个代码库中所有调用 `acquire()` 和 `release()` 的位置，确认取消路径（CancelledError / TimeoutError）是否存在遗漏。同时跑一下诊断快照脚本抓取当前引用计数。",
+          tool: {
+            kind: "command",
+            title: "正在运行命令: python scripts/diag_heap.py --sample-secs 12 --top 8",
+            status: "运行中...",
+            streamLines: [
+              "[INFO] Attaching tracemalloc hook to worker_pool (pid=18420)...",
+              "[INFO] Sampling allocation deltas over 12.0s window...",
+              "  #1  src/engine/memory_pool.py:118   +142.6 MiB  (2,284 blocks)  ArenaAllocator.acquire",
+              "  #2  src/engine/scheduler.py:294      +18.4 MiB  (1,092 objs)    TaskContext.__init__",
+              "  #3  src/net/grpc_channel.py:87        +4.1 MiB    (310 objs)    FrameBuffer.extend",
+              "[WARN] Detected 1,847 orphaned leases older than 300s (leak rate ~11.8 MiB/min)",
+              "[OK]   Heap profile exported -> artifacts/heap_20261127.json"
+            ]
+          },
+          prose: "堆快照已经确认根因：`src/engine/memory_pool.py:118` 在 12 秒采样窗口内净增长 **142.6 MiB**，存在 **1,847 个超过 300 秒未释放的孤儿租约**（泄漏速率约 `11.8 MiB/min`）。接下来直接修复 `ArenaAllocator` 的租约回收机制，并补充 `try/finally` 守卫。"
+        },
+        {
+          thought: "修复策略分两层：\n1. 在 `scheduler.py` 的任务生命周期外层增加强制 `finally: allocator.release(task_id)`，保证取消和异常路径 100% 归还缓冲。\n2. 在 `ArenaAllocator` 内部增加惰性过期清扫（reap_stale_leases）并限制 `_free_blocks` 上限防止内存抖动。\n现在写入补丁。",
+          tool: {
+            kind: "edit",
+            title: "已编辑 src/engine/memory_pool.py (+26 -7)",
+            status: "已应用",
+            diff: [
+              "@@ -112,9 +112,28 @@ class ArenaAllocator:",
+              "-        self._active_leases[task_id] = (buf, time.monotonic())",
+              "-        return memoryview(buf)[:size]",
+              "+        now = time.monotonic()",
+              "+        if len(self._active_leases) > self._max_cached * 2:",
+              "+            self._reap_stale_leases(now, ttl=120.0)",
+              "+        self._active_leases[task_id] = (buf, now)",
+              "+        return memoryview(buf)[:size]",
+              "+",
+              "+    def _reap_stale_leases(self, now: float, ttl: float) -> int:",
+              "+        expired = [tid for tid, (_, ts) in self._active_leases.items() if now - ts > ttl]",
+              "+        for tid in expired:",
+              "+            self.release(tid)",
+              "+        return len(expired)"
+            ]
+          },
+          prose: "已将租约过期清扫与上限回收逻辑写入 `src/engine/memory_pool.py`，同时加固了 `src/engine/scheduler.py` 的取消回调路径。下面启动完整回归与长稳压测套件进行验证。"
+        },
+        {
+          thought: "执行 `pytest` 单元与并发压力测试，重点观察 10,000 次高频取消任务后的 RSS 净增量是否收敛在 2 MiB 以内。",
+          tool: {
+            kind: "command",
+            title: "正在运行命令: pytest tests/engine/ tests/stress/test_memory_leak.py -v",
+            status: "运行中...",
+            streamLines: [
+              "============================= test session starts =============================",
+              "platform win32 -- Python 3.14.7, pytest-8.4.1",
+              "collected 48 items",
+              "",
+              "tests/engine/test_allocator.py::test_reuse_after_release            PASSED [ 12%]",
+              "tests/engine/test_allocator.py::test_reap_stale_leases              PASSED [ 25%]",
+              "tests/engine/test_scheduler.py::test_cancel_releases_arena          PASSED [ 41%]",
+              "tests/engine/test_scheduler.py::test_timeout_backpressure           PASSED [ 62%]",
+              "tests/stress/test_memory_leak.py::test_10k_cancellations_rss_flat   PASSED [ 85%]",
+              "  -> RSS delta after 10,000 cancelled tasks: +0.42 MiB (threshold < 4.0 MiB)",
+              "tests/stress/test_memory_leak.py::test_concurrent_pool_soak         PASSED [100%]",
+              "======================= 48 passed in 14.82s ======================="
+            ]
+          },
+          prose: "全部 **48 项测试通过**，10,000 次高频取消压测后 RSS 净增量仅为 **+0.42 MiB**（远低于 4.0 MiB 阈值）。下面汇总优化前后指标并继续检查下游消费者模块。"
+        },
+        {
+          thought: "整理本次排查的性能对比表格，随后自动触发下一阶段检查（CUDA 推理管线与下游服务回归），确保整个工作区没有连带性能回退。",
+          prose: `### 阶段性基准对比报告\n\n| 监控指标 | 优化前 | 优化后 | 变化 |\n| :--- | :--- | :--- | :--- |\n| 6 小时预估 RSS 增长 | +4,248 MiB | +14.6 MiB | **-99.6%** |\n| 孤儿租约残留数 | 1,847 | 0 | **清零** |\n| P99 调度延迟 | 41.2 ms | 11.8 ms | **-71.4%** |\n\n已完成本轮调度器与内存池修复，正在自动衔接下一阶段工作区深度巡检...`
+        }
+      ]
+    },
+    {
+      title: "CUDA Attention 算子融合与 FP8 量化验证",
+      userPrompt: "继续检查 `kernels/flash_attn_fp8.cu` 与推理服务批处理逻辑，定位长上下文（32k tokens）下显存带宽利用率偏低的问题，完成算子调优并跑通精度与吞吐回归。",
+      steps: [
+        "分析 FlashAttention FP8 核函数寄存器占用",
+        "优化 Shared Memory Bank Conflict 布局",
+        "编译并执行 NVBench 吞吐基准测试",
+        "校验 Perplexity 与数值误差精度回归"
+      ],
+      actions: [
+        {
+          thought: "查看 `kernels/flash_attn_fp8.cu` 的分块尺寸（TILE_M / TILE_N）和共享内存对齐方式。32k 上下文下吞吐掉队，常见原因是寄存器溢出到 Local Memory 或 Shared Memory 发生 4-way bank conflict。",
+          tool: {
+            kind: "read",
+            title: "已读取 kernels/flash_attn_fp8.cu (L80-L195)",
+            status: "116 行",
+            body: `template <int kHeadDim = 128, int kBlockM = 64, int kBlockN = 64>\n__global__ void flash_attn_fp8_fwd_kernel(\n    const __nv_fp8_e4m3* __restrict__ Q,\n    const __nv_fp8_e4m3* __restrict__ K,\n    const __nv_fp8_e4m3* __restrict__ V,\n    half* __restrict__ Out, float sm_scale) {\n    __shared__ float smem_scores[kBlockM][kBlockN]; // 未加 swizzle padding\n    ...`
+          },
+          prose: "在 `kernels/flash_attn_fp8.cu` 中发现 `smem_scores[64][64]` 没有做 XOR swizzle 或列填充，导致 Warp 读取转置矩阵时出现严重的 Shared Memory Bank Conflict。"
+        },
+        {
+          thought: "为共享内存布局加入 `+8` 字节对齐填充（Swizzle stride），并将 `kBlockN` 调整为 128 以提升 Tensor Core 流水线发射率。应用补丁后执行编译与基准测试。",
+          tool: {
+            kind: "edit",
+            title: "已编辑 kernels/flash_attn_fp8.cu (+14 -5)",
+            status: "已应用",
+            diff: [
+              "@@ -80,7 +80,16 @@",
+              "-template <int kHeadDim = 128, int kBlockM = 64, int kBlockN = 64>",
+              "+template <int kHeadDim = 128, int kBlockM = 64, int kBlockN = 128>",
+              " __global__ void flash_attn_fp8_fwd_kernel(",
+              "-    __shared__ float smem_scores[kBlockM][kBlockN];",
+              "+    constexpr int kSmemStride = kBlockN + 8;",
+              "+    __shared__ alignas(128) float smem_scores[kBlockM][kSmemStride];"
+            ]
+          },
+          prose: "已完成共享内存 Swizzle 对齐与分块参数调整，现在触发 `nvcc` 增量编译并运行 8k / 16k / 32k 序列长度的吞吐基准。"
+        },
+        {
+          thought: "运行基准脚本并持续采集 TFLOPS、显存带宽利用率及 Max Abs Diff 精度指标。",
+          tool: {
+            kind: "command",
+            title: "正在运行命令: python bench/eval_fp8_kernel.py --seq-lens 8192,16384,32768",
+            status: "运行中...",
+            streamLines: [
+              "[BUILD] nvcc -O3 -arch=sm_90a kernels/flash_attn_fp8.cu -> build/libflash_fp8.dll (1.9s)",
+              "[BENCH] seq_len=8192   | 284.6 TFLOPS | BW Util: 86.2% | max_abs_err=2.1e-3  [PASS]",
+              "[BENCH] seq_len=16384  | 312.4 TFLOPS | BW Util: 89.7% | max_abs_err=2.4e-3  [PASS]",
+              "[BENCH] seq_len=32768  | 329.8 TFLOPS | BW Util: 91.4% | max_abs_err=2.8e-3  [PASS]",
+              "[EVAL]  WikiText-2 PPL delta: +0.004 (within tolerance <= 0.02)",
+              "[OK]    All kernel regression checks passed."
+            ]
+          },
+          prose: "32k 长上下文吞吐提升至 **329.8 TFLOPS**，显存带宽利用率达到 **91.4%**，数值最大绝对误差稳定在 `2.8e-3` 以内。接下来转入微服务连接池与构建管线全量审计。"
+        }
+      ]
+    },
+    {
+      title: "全量依赖安全审计与端到端构建验证",
+      userPrompt: "对当前工作区的服务端与前端子项目执行全量依赖漏洞审计、TypeScript 严格模式校验和生产包构建体积分析，修复所有高危告警并确保 CI 绿灯。",
+      steps: [
+        "扫描依赖锁文件与 CVE 安全通告",
+        "执行 TypeScript 严格模式类型检查",
+        "分析生产 Bundle 分包体积与 Tree-Shaking",
+        "运行端到端冒烟验证"
+      ],
+      actions: [
+        {
+          thought: "先检查 `package-lock.json` 和 `requirements.txt` 中的传递依赖版本，过滤掉仅限 devDependencies 的低危提示，优先处理生产运行时高危项。",
+          tool: {
+            kind: "command",
+            title: "正在运行命令: npm audit --omit=dev && python scripts/check_sbom.py",
+            status: "运行中...",
+            streamLines: [
+              "[AUDIT] Scanning 412 production packages...",
+              "[AUDIT] Found 0 critical, 1 moderate (undici < 6.21.1 -> patched via override)",
+              "[SBOM]  Verifying Python wheels integrity (SHA-256)... 64/64 verified",
+              "[SBOM]  License compliance check: MIT/Apache-2.0/BSD-3-Clause [OK]",
+              "[DONE]  Security gate passed with 0 blockers."
+            ]
+          },
+          prose: "依赖安全扫描已完成：生产依赖 **0 个高危漏洞**，64 个 Python Wheel 包哈希与开源协议校验全部通过。接下来执行 TypeScript 全量类型检查与产物构建。"
+        },
+        {
+          thought: "运行 `tsc --noEmit` 和生产打包命令，检查是否存在未使用的巨型 chunk 或循环依赖告警。",
+          tool: {
+            kind: "command",
+            title: "正在运行命令: npx tsc --noEmit && npm run build -- --profile",
+            status: "运行中...",
+            streamLines: [
+              "[TSC]   Checking 186 source files under strict=true...",
+              "[TSC]   0 errors, 0 warnings (2.41s)",
+              "[VITE]  building for production...",
+              "dist/assets/index-D9f2a1c4.js       142.18 kB │ gzip: 44.62 kB",
+              "dist/assets/vendor-react-B8a1.js    118.40 kB │ gzip: 39.15 kB",
+              "dist/assets/charts-chunk-C4e0.js     68.92 kB │ gzip: 21.08 kB",
+              "[VITE]  ✓ built in 4.18s"
+            ]
+          },
+          prose: "TypeScript 严格模式 **0 错误**，生产构建总 Gzip 体积控制在 **104.85 kB**。即将开始新一轮自动化长稳回归巡检..."
+        }
+      ]
+    }
+  ];
+
+  // State
+  let running = true;
+  let speedMultiplier = 1.0;
+  let scenarioIdx = 0;
+  let cycleCount = 1;
+  let elapsedSeconds = 0;
+  let totalTokens = 18420;
+  let autoScroll = true;
+  let viewingLive = true;
+  let queuedMessages = [];
+  let settings = { keep_awake: true, block_shutdown: true, anti_idle: true };
+
+  // DOM refs
+  const chatStream = document.getElementById("chatStream");
+  const chatInner = document.getElementById("chatInner");
+  const headerTitle = document.getElementById("headerTitle");
+  const headerStep = document.getElementById("headerStep");
+  const headerCycle = document.getElementById("headerCycle");
+  const headerTokens = document.getElementById("headerTokens");
+  const sidebarLiveTitle = document.getElementById("sidebarLiveTitle");
+  const liveStatusText = document.getElementById("liveStatusText");
+  const liveDot = document.getElementById("liveDot");
+  const sidebarPulse = document.getElementById("sidebarPulse");
+  const btnStopResume = document.getElementById("btnStopResume");
+  const stopIcon = document.getElementById("stopIcon");
+  const composerInput = document.getElementById("composerInput");
+  const bgBanner = document.getElementById("bgBanner");
+
+  // Detect user scroll
+  chatStream.addEventListener("scroll", () => {
+    const gap = chatStream.scrollHeight - chatStream.scrollTop - chatStream.clientHeight;
+    autoScroll = gap < 60;
+  });
+
+  function scrollToBottom() {
+    if (autoScroll && viewingLive) {
+      chatStream.scrollTop = chatStream.scrollHeight;
+    }
+  }
+
+  function sleep(ms) {
+    return new Promise(resolve => {
+      const target = ms / speedMultiplier;
+      let passed = 0;
+      const tick = () => {
+        if (!running) {
+          setTimeout(tick, 180);
+          return;
+        }
+        passed += 50;
+        if (passed >= target) resolve();
+        else setTimeout(tick, 50);
+      };
+      setTimeout(tick, Math.min(50, target));
+    });
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderMarkdownLite(text) {
+    // Handle simple markdown table
+    const lines = text.split("\n");
+    let out = [];
+    let inTable = false;
+    let tableRows = [];
+
+    const flushTable = () => {
+      if (!tableRows.length) return;
+      let html = "<table><thead><tr>";
+      const headers = tableRows[0].split("|").map(s => s.trim()).filter(Boolean);
+      headers.forEach(h => html += `<th>${inlineMd(h)}</th>`);
+      html += "</tr></thead><tbody>";
+      for (let i = 2; i < tableRows.length; i++) {
+        const cols = tableRows[i].split("|").map(s => s.trim()).filter(Boolean);
+        if (!cols.length) continue;
+        html += "<tr>" + cols.map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>";
+      }
+      html += "</tbody></table>";
+      out.push(html);
+      tableRows = [];
+      inTable = false;
+    };
+
+    for (const line of lines) {
+      if (line.trim().startsWith("|") && line.trim().endsWith("|")) {
+        inTable = true;
+        tableRows.push(line.trim());
+        continue;
+      } else if (inTable) {
+        flushTable();
+      }
+      if (line.startsWith("### ")) {
+        out.push(`<p style="font-size:14.5px;font-weight:600;color:#fff;margin-top:4px">${inlineMd(line.slice(4))}</p>`);
+      } else if (line.trim() === "") {
+        // skip
+      } else {
+        out.push(`<p>${inlineMd(line)}</p>`);
+      }
+    }
+    if (inTable) flushTable();
+    return out.join("");
+  }
+
+  function inlineMd(s) {
+    let h = escapeHtml(s);
+    h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
+    h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    return h;
+  }
+
+  // Keep DOM lightweight during multi-hour runs
+  function trimOldBlocks() {
+    while (chatInner.children.length > 36) {
+      chatInner.removeChild(chatInner.firstChild);
+    }
+  }
+
+  function appendUserPrompt(text, queued = false) {
+    const wrap = document.createElement("div");
+    wrap.className = "user-msg-wrap";
+    wrap.innerHTML = `<div class="user-msg">${queued ? '<div class="queued-tag">已排队 · 已由 Gemini 接管</div><br/>' : ''}${inlineMd(text)}</div>`;
+    chatInner.appendChild(wrap);
+    trimOldBlocks();
+    scrollToBottom();
+  }
+
+  function createStepsCard(steps) {
+    const card = document.createElement("div");
+    card.className = "steps-card";
+    card.innerHTML = `<div class="steps-card-title"><span>执行计划</span><span class="steps-progress">0/${steps.length}</span></div>`;
+    const rows = steps.map(s => {
+      const r = document.createElement("div");
+      r.className = "step-row";
+      r.innerHTML = `<span class="step-icon">○</span><span>${escapeHtml(s)}</span>`;
+      card.appendChild(r);
+      return r;
+    });
+    chatInner.appendChild(card);
+    trimOldBlocks();
+    scrollToBottom();
+    return {
+      update(activeIdx) {
+        card.querySelector(".steps-progress").textContent = `${Math.min(activeIdx, steps.length)}/${steps.length}`;
+        rows.forEach((r, i) => {
+          r.className = "step-row" + (i < activeIdx ? " done" : i === activeIdx ? " active" : "");
+          const ic = r.querySelector(".step-icon");
+          if (i < activeIdx) ic.innerHTML = `<span style="color:var(--accent-green)">✓</span>`;
+          else if (i === activeIdx) ic.innerHTML = `<div class="spinner"></div>`;
+          else ic.textContent = "○";
+        });
+      }
+    };
+  }
+
+  async function streamThought(text) {
+    const block = document.createElement("div");
+    block.className = "thought-block";
+    const startMs = Date.now();
+    block.innerHTML = `
+      <div class="thought-toggle">
+        <span class="thought-arrow">▾</span>
+        <span class="thought-label shimmer-text">正在思考...</span>
+      </div>
+      <div class="thought-body"></div>
+    `;
+    const toggle = block.querySelector(".thought-toggle");
+    const label = block.querySelector(".thought-label");
+    const arrow = block.querySelector(".thought-arrow");
+    const body = block.querySelector(".thought-body");
+    toggle.addEventListener("click", () => {
+      const collapsed = body.classList.toggle("collapsed");
+      arrow.textContent = collapsed ? "▸" : "▾";
+    });
+    chatInner.appendChild(block);
+    trimOldBlocks();
+
+    let buf = "";
+    for (let i = 0; i < text.length; i += 2) {
+      buf += text.slice(i, i + 2);
+      body.textContent = buf;
+      totalTokens += 1;
+      scrollToBottom();
+      await sleep(24);
+    }
+    const secs = Math.max(2, Math.round((Date.now() - startMs) / 1000) + Math.floor(Math.random() * 3));
+    label.classList.remove("shimmer-text");
+    label.textContent = `已思考 ${secs} 秒`;
+    await sleep(450);
+    // Auto-collapse after thinking like real AGY
+    body.classList.add("collapsed");
+    arrow.textContent = "▸";
+  }
+
+  async function runToolCard(tool) {
+    const card = document.createElement("div");
+    card.className = "tool-card";
+    card.innerHTML = `
+      <div class="tool-header">
+        <div class="tool-header-left">
+          <span class="tool-ic"><div class="spinner"></div></span>
+          <span class="tool-cmd">${escapeHtml(tool.title)}</span>
+        </div>
+        <span class="tool-status">${escapeHtml(tool.status || "执行中")}</span>
+      </div>
+      <div class="tool-body"></div>
+    `;
+    const header = card.querySelector(".tool-header");
+    const body = card.querySelector(".tool-body");
+    const ic = card.querySelector(".tool-ic");
+    const statusEl = card.querySelector(".tool-status");
+
+    header.addEventListener("click", () => body.classList.toggle("collapsed"));
+    chatInner.appendChild(card);
+    trimOldBlocks();
+    scrollToBottom();
+
+    if (tool.kind === "command" && tool.streamLines) {
+      for (const line of tool.streamLines) {
+        await sleep(420 + Math.random() * 480);
+        const span = document.createElement("div");
+        if (line.includes("PASSED") || line.includes("[OK]") || line.includes("[PASS]") || line.includes("✓")) {
+          span.className = "log-ok";
+        } else if (line.includes("[WARN]")) {
+          span.className = "log-warn";
+        } else if (line.includes("[INFO]") || line.includes("[BUILD]") || line.includes("[AUDIT]") || line.includes("[TSC]")) {
+          span.className = "log-info";
+        }
+        span.textContent = line;
+        body.appendChild(span);
+        body.scrollTop = body.scrollHeight;
+        totalTokens += 14;
+        scrollToBottom();
+      }
+      statusEl.textContent = "退出码 0";
+      statusEl.classList.add("ok");
+    } else if (tool.kind === "edit" && tool.diff) {
+      for (const line of tool.diff) {
+        await sleep(110);
+        const span = document.createElement("span");
+        span.className = line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-del" : "diff-ctx";
+        span.textContent = line;
+        body.appendChild(span);
+        totalTokens += 8;
+        scrollToBottom();
+      }
+      statusEl.textContent = "已写入";
+      statusEl.classList.add("ok");
+    } else {
+      await sleep(650);
+      body.textContent = tool.body || "";
+      body.classList.add("collapsed");
+      statusEl.classList.add("ok");
+      totalTokens += 35;
+    }
+
+    ic.innerHTML = `<span style="color:var(--accent-green);font-weight:700">✓</span>`;
+    scrollToBottom();
+    await sleep(300);
+  }
+
+  async function streamProse(markdown) {
+    const div = document.createElement("div");
+    div.className = "assistant-prose";
+    chatInner.appendChild(div);
+    trimOldBlocks();
+
+    let cur = "";
+    const step = 3;
+    for (let i = 0; i < markdown.length; i += step) {
+      cur += markdown.slice(i, i + step);
+      div.innerHTML = renderMarkdownLite(cur);
+      totalTokens += 2;
+      scrollToBottom();
+      await sleep(22);
+    }
+    div.innerHTML = renderMarkdownLite(markdown);
+    scrollToBottom();
+  }
+
+  // Handle user-queued messages seamlessly
+  async function drainQueuedMessages() {
+    while (queuedMessages.length > 0) {
+      const msg = queuedMessages.shift();
+      await streamThought(`收到用户补充指令：“${msg}”。先将其纳入当前巡检队列，调整验证参数并继续执行全量分析。`);
+      await streamProse(`已收到你的补充要求（**${msg}**），已动态更新当前任务的检查项并继续在后台执行分析与验证。`);
+      await sleep(600);
+    }
+  }
+
+  // Main infinite simulation loop
+  async function simulationLoop() {
+    while (true) {
+      const sc = SCENARIOS[scenarioIdx % SCENARIOS.length];
+      headerTitle.textContent = sc.title;
+      sidebarLiveTitle.textContent = sc.title;
+      headerCycle.textContent = `第 ${cycleCount} 轮迭代`;
+
+      appendUserPrompt(sc.userPrompt);
+      await sleep(500);
+
+      const checklist = createStepsCard(sc.steps);
+      for (let idx = 0; idx < sc.actions.length; idx++) {
+        await drainQueuedMessages();
+        headerStep.textContent = `步骤 ${Math.min(idx + 1, sc.steps.length)}/${sc.steps.length}`;
+        checklist.update(idx);
+
+        const act = sc.actions[idx];
+        if (act.thought) await streamThought(act.thought);
+        if (act.tool) await runToolCard(act.tool);
+        if (act.prose) await streamProse(act.prose);
+        await sleep(750);
+      }
+
+      checklist.update(sc.steps.length);
+      headerStep.textContent = `已完成 · 衔接下一轮`;
+      await sleep(2600);
+
+      scenarioIdx = (scenarioIdx + 1) % SCENARIOS.length;
+      cycleCount += 1;
+    }
+  }
+
+  // Timers for realistic metrics
+  setInterval(() => {
+    if (!running) return;
+    elapsedSeconds += 1;
+    const h = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "0");
+    const m = String(Math.floor((elapsedSeconds % 3600) / 60)).padStart(2, "0");
+    const s = String(elapsedSeconds % 60).padStart(2, "0");
+    liveStatusText.textContent = `运行中 · ${h}:${m}:${s}`;
+    headerTokens.textContent = `${(totalTokens / 1000).toFixed(1)}k tokens`;
+
+    const ctx = 12 + ((Math.floor(elapsedSeconds / 7) + cycleCount * 5) % 44);
+    document.getElementById("ctxPct").textContent = `${ctx}%`;
+  }, 1000);
+
+  // Pause / Resume
+  function setRunning(state) {
+    running = state;
+    btnStopResume.classList.toggle("running", running);
+    liveDot.classList.toggle("paused", !running);
+    sidebarPulse.classList.toggle("paused", !running);
+    if (running) {
+      stopIcon.innerHTML = `<rect x="2" y="2" width="8" height="8" rx="1.5"/>`;
+    } else {
+      liveStatusText.textContent = "已暂停";
+      stopIcon.innerHTML = `<path d="M3 2l7 4-7 4V2z"/>`;
+    }
+  }
+
+  btnStopResume.addEventListener("click", () => setRunning(!running));
+
+  // Composer input: allow typing fake instructions
+  composerInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const val = composerInput.value.trim();
+      if (!val) return;
+      composerInput.value = "";
+      if (!viewingLive) switchToLiveView();
+      appendUserPrompt(val, true);
+      queuedMessages.push(val);
+    }
+  });
+
+  // Model selector cycle
+  document.getElementById("modelSelect").addEventListener("click", () => {
+    modelIdx = (modelIdx + 1) % MODELS.length;
+    document.getElementById("modelName").textContent = MODELS[modelIdx];
+  });
+
+  // Sidebar collapse
+  document.getElementById("btnSidebar").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("collapsed");
+  });
+
+  // Conversation switching (keeps live simulation running in background!)
+  let savedLiveNodes = null;
+  const staticSnapshots = {
+    hist1: { title: "Esports Manager 2026 Mod Development", body: "已完成战队赛程数据结构迁移与 Unity AssetBundle 校验，全部 12 项 Mod 钩子已通过加载测试。" },
+    hist2: { title: "Bannerlord Mod Fixes And Stability", body: "已定位 `SubModule.xml` 加载顺序冲突并修复 CampaignBehavior 存档反序列化空指针异常。" },
+    hist3: { title: "CUDA 算子量化与显存优化", body: "FP8 KV-Cache 显存占用降低 46.2%，在 32k 上下文下吞吐稳定在 320+ TFLOPS。" },
+    hist4: { title: "全量依赖安全审计与构建脚本", body: "已完成生产环境 SBOM 核验与构建脚本重构，CI 总耗时由 6m40s 降至 2m12s。" },
+    hist5: { title: "Web Page Development", body: "响应式布局与深色主题令牌已同步完成，Lighthouse 性能评分 98。" },
+    hist6: { title: "Fixing Antigravity Data Loader", body: "已修复流式解析器在 UTF-8 多字节边界截断的问题，补充了 16 组边界单元测试。" }
+  };
+
+  function switchToLiveView() {
+    if (viewingLive) return;
+    viewingLive = true;
+    bgBanner.classList.remove("show");
+    document.querySelectorAll(".conv-item").forEach(el => el.classList.toggle("active", el.dataset.conv === "live"));
+    chatInner.innerHTML = "";
+    if (savedLiveNodes) {
+      chatInner.appendChild(savedLiveNodes);
+      savedLiveNodes = null;
+    }
+    const sc = SCENARIOS[scenarioIdx % SCENARIOS.length];
+    headerTitle.textContent = sc.title;
+    scrollToBottom();
+  }
+
+  document.querySelectorAll(".conv-item").forEach(item => {
+    item.addEventListener("click", () => {
+      const id = item.dataset.conv;
+      if (id === "live") {
+        switchToLiveView();
+        return;
+      }
+      if (viewingLive) {
+        savedLiveNodes = document.createDocumentFragment();
+        while (chatInner.firstChild) savedLiveNodes.appendChild(chatInner.firstChild);
+        viewingLive = false;
+      }
+      document.querySelectorAll(".conv-item").forEach(el => el.classList.toggle("active", el === item));
+      bgBanner.classList.add("show");
+      const snap = staticSnapshots[id];
+      headerTitle.textContent = snap.title;
+      chatInner.innerHTML = `
+        <div class="user-msg-wrap"><div class="user-msg">请总结本次任务的最终修改与验证结果。</div></div>
+        <div class="assistant-prose"><p>${escapeHtml(snap.body)}</p><p style="color:var(--text-muted);font-size:12px">（历史归档对话 · 实时任务仍在后台持续运行）</p></div>
+      `;
+    });
+  });
+
+  document.getElementById("btnBackToLive").addEventListener("click", switchToLiveView);
+  document.getElementById("btnNewChat").addEventListener("click", switchToLiveView);
+
+  // Dropdown & Modal
+  const moreMenu = document.getElementById("moreMenu");
+  const settingsModal = document.getElementById("settingsModal");
+
+  document.getElementById("btnMore").addEventListener("click", (e) => {
+    e.stopPropagation();
+    moreMenu.classList.toggle("open");
+  });
+  document.addEventListener("click", () => moreMenu.classList.remove("open"));
+
+  function openSettings() {
+    moreMenu.classList.remove("open");
+    settingsModal.classList.add("open");
+  }
+  function closeSettings() { settingsModal.classList.remove("open"); }
+
+  document.getElementById("btnSettings").addEventListener("click", openSettings);
+  document.getElementById("actOpenSettings").addEventListener("click", openSettings);
+  document.getElementById("menuOpenSettings").addEventListener("click", openSettings);
+  document.getElementById("btnCloseModal").addEventListener("click", closeSettings);
+  document.getElementById("btnSaveModal").addEventListener("click", closeSettings);
+
+  document.getElementById("actToggleRun").addEventListener("click", () => setRunning(!running));
+  document.getElementById("actNextScenario").addEventListener("click", () => {
+    scenarioIdx = (scenarioIdx + 1) % SCENARIOS.length;
+    headerTitle.textContent = SCENARIOS[scenarioIdx].title;
+    sidebarLiveTitle.textContent = SCENARIOS[scenarioIdx].title;
+  });
+
+  // Switches synced with Python backend
+  function bindSwitch(elId, key) {
+    const el = document.getElementById(elId);
+    el.addEventListener("click", () => {
+      settings[key] = !settings[key];
+      el.classList.toggle("on", settings[key]);
+      if (window.pywebview && window.pywebview.api) {
+        window.pywebview.api.update_settings(settings);
+      }
+    });
+  }
+  bindSwitch("swKeepAwake", "keep_awake");
+  bindSwitch("swBlockShutdown", "block_shutdown");
+  bindSwitch("swAntiIdle", "anti_idle");
+
+  document.getElementById("selSpeed").addEventListener("change", (e) => {
+    speedMultiplier = parseFloat(e.target.value) || 1.0;
+  });
+
+  // Window controls wired to pywebview API
+  document.getElementById("btnMin").addEventListener("click", () => window.pywebview?.api?.minimize());
+  document.getElementById("btnMax").addEventListener("click", () => window.pywebview?.api?.toggle_maximize());
+  document.getElementById("btnClose").addEventListener("click", () => window.pywebview?.api?.close());
+
+  const toggleFs = () => window.pywebview?.api?.toggle_fullscreen();
+  document.getElementById("actFullscreen").addEventListener("click", toggleFs);
+  document.getElementById("menuToggleFullscreen").addEventListener("click", toggleFs);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "F11") { e.preventDefault(); toggleFs(); }
+  });
+
+  // Start immediately!
+  simulationLoop();
+})();
+</script>
+</body>
+</html>
