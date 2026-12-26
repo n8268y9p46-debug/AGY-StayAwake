@@ -1534,16 +1534,24 @@
     let inTable = false;
     let tableRows = [];
 
+    const parseRow = (rowStr) => {
+      let s = rowStr.trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|")) s = s.slice(0, -1);
+      return s.split("|").map(cell => cell.trim());
+    };
+
     const flushTable = () => {
       if (!tableRows.length) return;
       let html = "<table><thead><tr>";
-      const headers = tableRows[0].split("|").map(s => s.trim()).filter(Boolean);
+      const headers = parseRow(tableRows[0]);
       headers.forEach(h => html += `<th>${inlineMd(h)}</th>`);
       html += "</tr></thead><tbody>";
       for (let i = 2; i < tableRows.length; i++) {
-        const cols = tableRows[i].split("|").map(s => s.trim()).filter(Boolean);
+        const cols = parseRow(tableRows[i]);
         if (!cols.length) continue;
-        html += "<tr>" + cols.map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>";
+        while (cols.length < headers.length) cols.push("");
+        html += "<tr>" + cols.slice(0, headers.length).map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>";
       }
       html += "</tbody></table>";
       out.push(html);
@@ -1578,10 +1586,23 @@
     return h;
   }
 
+  let scenarioEpoch = 0;
+
+  function getLiveContainer() {
+    if (viewingLive) return chatInner;
+    if (!savedLiveNodes) savedLiveNodes = document.createDocumentFragment();
+    return savedLiveNodes;
+  }
+
+  function scrollLiveToBottom() {
+    if (viewingLive) scrollToBottom();
+  }
+
   // Keep DOM lightweight during multi-hour runs
   function trimOldBlocks() {
-    while (chatInner.children.length > 36) {
-      chatInner.removeChild(chatInner.firstChild);
+    const target = getLiveContainer();
+    while (target.children.length > 36) {
+      target.removeChild(target.firstChild);
     }
   }
 
@@ -1589,9 +1610,9 @@
     const wrap = document.createElement("div");
     wrap.className = "user-msg-wrap";
     wrap.innerHTML = `<div class="user-msg">${queued ? '<div class="queued-tag">已排队 · 已由 Gemini 接管</div><br/>' : ''}${inlineMd(text)}</div>`;
-    chatInner.appendChild(wrap);
+    getLiveContainer().appendChild(wrap);
     trimOldBlocks();
-    scrollToBottom();
+    scrollLiveToBottom();
   }
 
   function createStepsCard(steps) {
@@ -1605,9 +1626,9 @@
       card.appendChild(r);
       return r;
     });
-    chatInner.appendChild(card);
+    getLiveContainer().appendChild(card);
     trimOldBlocks();
-    scrollToBottom();
+    scrollLiveToBottom();
     return {
       update(activeIdx) {
         card.querySelector(".steps-progress").textContent = `${Math.min(activeIdx, steps.length)}/${steps.length}`;
@@ -1622,7 +1643,7 @@
     };
   }
 
-  async function streamThought(text) {
+  async function streamThought(text, epoch = scenarioEpoch) {
     const block = document.createElement("div");
     block.className = "thought-block";
     const startMs = Date.now();
@@ -1641,27 +1662,31 @@
       const collapsed = body.classList.toggle("collapsed");
       arrow.textContent = collapsed ? "▸" : "▾";
     });
-    chatInner.appendChild(block);
+    getLiveContainer().appendChild(block);
     trimOldBlocks();
 
     let buf = "";
     for (let i = 0; i < text.length; i += 2) {
+      if (epoch !== scenarioEpoch) return false;
       buf += text.slice(i, i + 2);
       body.textContent = buf;
       totalTokens += 1;
-      scrollToBottom();
+      scrollLiveToBottom();
       await sleep(24);
     }
+    if (epoch !== scenarioEpoch) return false;
     const secs = Math.max(2, Math.round((Date.now() - startMs) / 1000) + Math.floor(Math.random() * 3));
     label.classList.remove("shimmer-text");
     label.textContent = `已思考 ${secs} 秒`;
     await sleep(450);
+    if (epoch !== scenarioEpoch) return false;
     // Auto-collapse after thinking like real AGY
     body.classList.add("collapsed");
     arrow.textContent = "▸";
+    return true;
   }
 
-  async function runToolCard(tool) {
+  async function runToolCard(tool, epoch = scenarioEpoch) {
     const card = document.createElement("div");
     card.className = "tool-card";
     card.innerHTML = `
@@ -1680,13 +1705,15 @@
     const statusEl = card.querySelector(".tool-status");
 
     header.addEventListener("click", () => body.classList.toggle("collapsed"));
-    chatInner.appendChild(card);
+    getLiveContainer().appendChild(card);
     trimOldBlocks();
-    scrollToBottom();
+    scrollLiveToBottom();
 
     if (tool.kind === "command" && tool.streamLines) {
       for (const line of tool.streamLines) {
+        if (epoch !== scenarioEpoch) return false;
         await sleep(420 + Math.random() * 480);
+        if (epoch !== scenarioEpoch) return false;
         const span = document.createElement("div");
         if (line.includes("PASSED") || line.includes("[OK]") || line.includes("[PASS]") || line.includes("✓")) {
           span.className = "log-ok";
@@ -1699,24 +1726,27 @@
         body.appendChild(span);
         body.scrollTop = body.scrollHeight;
         totalTokens += 14;
-        scrollToBottom();
+        scrollLiveToBottom();
       }
       statusEl.textContent = "退出码 0";
       statusEl.classList.add("ok");
     } else if (tool.kind === "edit" && tool.diff) {
       for (const line of tool.diff) {
+        if (epoch !== scenarioEpoch) return false;
         await sleep(110);
+        if (epoch !== scenarioEpoch) return false;
         const span = document.createElement("span");
         span.className = line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-del" : "diff-ctx";
         span.textContent = line;
         body.appendChild(span);
         totalTokens += 8;
-        scrollToBottom();
+        scrollLiveToBottom();
       }
       statusEl.textContent = "已写入";
       statusEl.classList.add("ok");
     } else {
       await sleep(650);
+      if (epoch !== scenarioEpoch) return false;
       body.textContent = tool.body || "";
       body.classList.add("collapsed");
       statusEl.classList.add("ok");
@@ -1724,66 +1754,79 @@
     }
 
     ic.innerHTML = `<span style="color:var(--accent-green);font-weight:700">✓</span>`;
-    scrollToBottom();
+    scrollLiveToBottom();
     await sleep(300);
+    return epoch === scenarioEpoch;
   }
 
-  async function streamProse(markdown) {
+  async function streamProse(markdown, epoch = scenarioEpoch) {
     const div = document.createElement("div");
     div.className = "assistant-prose";
-    chatInner.appendChild(div);
+    getLiveContainer().appendChild(div);
     trimOldBlocks();
 
     let cur = "";
     const step = 3;
     for (let i = 0; i < markdown.length; i += step) {
+      if (epoch !== scenarioEpoch) return false;
       cur += markdown.slice(i, i + step);
       div.innerHTML = renderMarkdownLite(cur);
       totalTokens += 2;
-      scrollToBottom();
+      scrollLiveToBottom();
       await sleep(22);
     }
+    if (epoch !== scenarioEpoch) return false;
     div.innerHTML = renderMarkdownLite(markdown);
-    scrollToBottom();
+    scrollLiveToBottom();
+    return true;
   }
 
   // Handle user-queued messages seamlessly
-  async function drainQueuedMessages() {
+  async function drainQueuedMessages(epoch = scenarioEpoch) {
     while (queuedMessages.length > 0) {
+      if (epoch !== scenarioEpoch) return false;
       const msg = queuedMessages.shift();
-      await streamThought(`收到用户补充指令：“${msg}”。先将其纳入当前巡检队列，调整验证参数并继续执行全量分析。`);
-      await streamProse(`已收到你的补充要求（**${msg}**），已动态更新当前任务的检查项并继续在后台执行分析与验证。`);
+      if (!(await streamThought(`收到用户补充指令：“${msg}”。先将其纳入当前巡检队列，调整验证参数并继续执行全量分析。`, epoch))) return false;
+      if (!(await streamProse(`已收到你的补充要求（**${msg}**），已动态更新当前任务的检查项并继续在后台执行分析与验证。`, epoch))) return false;
       await sleep(600);
     }
+    return epoch === scenarioEpoch;
   }
 
   // Main infinite simulation loop
   async function simulationLoop() {
     while (true) {
+      const epoch = scenarioEpoch;
       const sc = SCENARIOS[scenarioIdx % SCENARIOS.length];
-      headerTitle.textContent = sc.title;
+      if (viewingLive) headerTitle.textContent = sc.title;
       sidebarLiveTitle.textContent = sc.title;
       headerCycle.textContent = `第 ${cycleCount} 轮迭代`;
 
       appendUserPrompt(sc.userPrompt);
       await sleep(500);
+      if (epoch !== scenarioEpoch) continue;
 
       const checklist = createStepsCard(sc.steps);
+      let aborted = false;
       for (let idx = 0; idx < sc.actions.length; idx++) {
-        await drainQueuedMessages();
+        if (epoch !== scenarioEpoch) { aborted = true; break; }
+        if (!(await drainQueuedMessages(epoch))) { aborted = true; break; }
         headerStep.textContent = `步骤 ${Math.min(idx + 1, sc.steps.length)}/${sc.steps.length}`;
         checklist.update(idx);
 
         const act = sc.actions[idx];
-        if (act.thought) await streamThought(act.thought);
-        if (act.tool) await runToolCard(act.tool);
-        if (act.prose) await streamProse(act.prose);
+        if (act.thought && !(await streamThought(act.thought, epoch))) { aborted = true; break; }
+        if (act.tool && !(await runToolCard(act.tool, epoch))) { aborted = true; break; }
+        if (act.prose && !(await streamProse(act.prose, epoch))) { aborted = true; break; }
         await sleep(750);
+        if (epoch !== scenarioEpoch) { aborted = true; break; }
       }
+      if (aborted) continue;
 
       checklist.update(sc.steps.length);
       headerStep.textContent = `已完成 · 衔接下一轮`;
       await sleep(2600);
+      if (epoch !== scenarioEpoch) continue;
 
       scenarioIdx = (scenarioIdx + 1) % SCENARIOS.length;
       cycleCount += 1;
@@ -1921,7 +1964,8 @@
   document.getElementById("actToggleRun").addEventListener("click", () => setRunning(!running));
   document.getElementById("actNextScenario").addEventListener("click", () => {
     scenarioIdx = (scenarioIdx + 1) % SCENARIOS.length;
-    headerTitle.textContent = SCENARIOS[scenarioIdx].title;
+    scenarioEpoch += 1;
+    if (viewingLive) headerTitle.textContent = SCENARIOS[scenarioIdx].title;
     sidebarLiveTitle.textContent = SCENARIOS[scenarioIdx].title;
   });
 

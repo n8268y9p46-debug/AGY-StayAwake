@@ -44,50 +44,92 @@ class AntiShutdownGuard:
     """Prevents Windows sleep, display-off, idle lock, and registers a shutdown block reason."""
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self.keep_awake = True
         self.block_shutdown = True
         self.anti_idle = True
         self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._hwnd = None
+        self._window = None
         self._shutdown_blocked = False
+        self._icon_handles: list[int] = []
         self._kernel32 = ctypes.windll.kernel32
         self._user32 = ctypes.windll.user32
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread = threading.Thread(target=self._loop, name="KeepAwakeWorker", daemon=True)
 
     def start(self) -> None:
-        self._apply_execution_state()
+        self._wake_event.set()
         self._thread.start()
+
+    def bind_window(self, window) -> None:
+        self._window = window
 
     def attach_hwnd(self, hwnd: int) -> None:
         if not hwnd:
             return
         self._hwnd = hwnd
         self._apply_dark_titlebar(hwnd)
-        self._apply_shutdown_block()
+        self._dispatch_ui_thread(self._apply_shutdown_block)
+
+    def register_icons(self, handles: list[int]) -> None:
+        with self._lock:
+            self._icon_handles.extend(h for h in handles if h)
 
     def update(self, settings: dict) -> None:
-        self.keep_awake = bool(settings.get("keep_awake", self.keep_awake))
-        self.block_shutdown = bool(settings.get("block_shutdown", self.block_shutdown))
-        self.anti_idle = bool(settings.get("anti_idle", self.anti_idle))
-        self._apply_execution_state()
-        self._apply_shutdown_block()
+        with self._lock:
+            self.keep_awake = bool(settings.get("keep_awake", self.keep_awake))
+            self.block_shutdown = bool(settings.get("block_shutdown", self.block_shutdown))
+            self.anti_idle = bool(settings.get("anti_idle", self.anti_idle))
+        # Wake the dedicated keep-awake thread so SetThreadExecutionState runs on the same thread
+        self._wake_event.set()
+        self._dispatch_ui_thread(self._apply_shutdown_block)
 
     def stop(self) -> None:
         self._stop_event.set()
-        try:
-            self._kernel32.SetThreadExecutionState(ES_CONTINUOUS)
-        except Exception:
-            pass
-        if self._hwnd and self._shutdown_blocked:
+        self._wake_event.set()
+        if self._thread.is_alive() and threading.current_thread() is not self._thread:
+            self._thread.join(timeout=2.0)
+        self._dispatch_ui_thread(self._clear_shutdown_block)
+        self._destroy_icons()
+
+    def _destroy_icons(self) -> None:
+        with self._lock:
+            handles = list(self._icon_handles)
+            self._icon_handles.clear()
+        for h in handles:
             try:
-                self._user32.ShutdownBlockReasonDestroy(wintypes.HWND(self._hwnd))
+                self._user32.DestroyIcon(wintypes.HICON(h))
             except Exception:
                 pass
-            self._shutdown_blocked = False
 
-    def _apply_execution_state(self) -> None:
+    def _dispatch_ui_thread(self, fn) -> None:
+        """Dispatch Win32 HWND-owned calls (ShutdownBlockReason*) to the WinForms UI thread."""
+        hwnd = self._hwnd
+        if not hwnd:
+            return
         try:
-            if self.keep_awake:
+            import System  # type: ignore
+            from System.Windows.Forms import Control  # type: ignore
+
+            ctrl = Control.FromHandle(System.IntPtr(int(hwnd)))
+            if ctrl is not None and not ctrl.IsDisposed:
+                if ctrl.InvokeRequired:
+                    ctrl.Invoke(System.Action(fn))
+                else:
+                    fn()
+                return
+        except Exception:
+            pass
+        try:
+            fn()
+        except Exception:
+            pass
+
+    def _apply_execution_state(self, keep_awake: bool) -> None:
+        """Must only be called from the dedicated KeepAwakeWorker thread."""
+        try:
+            if keep_awake:
                 flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
                 self._kernel32.SetThreadExecutionState(flags)
             else:
@@ -98,18 +140,28 @@ class AntiShutdownGuard:
     def _apply_shutdown_block(self) -> None:
         if not self._hwnd:
             return
+        with self._lock:
+            want_block = self.block_shutdown
         try:
-            if self.block_shutdown and not self._shutdown_blocked:
+            if want_block and not self._shutdown_blocked:
                 reason = "Antigravity (Gemini 4 Neon) 正在执行关键构建与推理任务，请勿关闭计算机"
                 ok = self._user32.ShutdownBlockReasonCreate(
                     wintypes.HWND(self._hwnd), ctypes.c_wchar_p(reason)
                 )
                 self._shutdown_blocked = bool(ok)
-            elif not self.block_shutdown and self._shutdown_blocked:
+            elif not want_block and self._shutdown_blocked:
                 self._user32.ShutdownBlockReasonDestroy(wintypes.HWND(self._hwnd))
                 self._shutdown_blocked = False
         except Exception:
             pass
+
+    def _clear_shutdown_block(self) -> None:
+        if self._hwnd and self._shutdown_blocked:
+            try:
+                self._user32.ShutdownBlockReasonDestroy(wintypes.HWND(self._hwnd))
+            except Exception:
+                pass
+            self._shutdown_blocked = False
 
     @staticmethod
     def _apply_dark_titlebar(hwnd: int) -> None:
@@ -135,12 +187,25 @@ class AntiShutdownGuard:
 
     def _loop(self) -> None:
         ticks = 0
-        while not self._stop_event.wait(15.0):
-            ticks += 1
-            if self.keep_awake:
-                self._apply_execution_state()
-            if self.anti_idle and ticks % 3 == 0:  # every ~45s
-                self._nudge_idle_timer()
+        try:
+            while True:
+                with self._lock:
+                    keep_awake = self.keep_awake
+                    anti_idle = self.anti_idle
+                self._apply_execution_state(keep_awake)
+                if self._stop_event.is_set():
+                    break
+                woken = self._wake_event.wait(15.0)
+                self._wake_event.clear()
+                if self._stop_event.is_set():
+                    break
+                if not woken:
+                    ticks += 1
+                    if anti_idle and ticks % 3 == 0:  # every ~45s
+                        self._nudge_idle_timer()
+        finally:
+            # Always release execution state on the exact same thread that acquired it
+            self._apply_execution_state(False)
 
 
 class BridgeApi:
@@ -149,7 +214,6 @@ class BridgeApi:
     def __init__(self, guard: AntiShutdownGuard) -> None:
         self._guard = guard
         self._window = None
-        self._is_maximized = False
 
     def bind_window(self, window) -> None:
         self._window = window
@@ -161,12 +225,12 @@ class BridgeApi:
     def toggle_maximize(self) -> None:
         if not self._window:
             return
-        if self._is_maximized:
+        hwnd = self._guard._hwnd or find_own_hwnd("Antigravity")
+        is_max = bool(ctypes.windll.user32.IsZoomed(wintypes.HWND(hwnd))) if hwnd else False
+        if is_max:
             self._window.restore()
-            self._is_maximized = False
         else:
             self._window.maximize()
-            self._is_maximized = True
 
     def toggle_fullscreen(self) -> None:
         if self._window:
@@ -207,9 +271,10 @@ def find_own_hwnd(title: str) -> int:
     return user32.FindWindowW(None, title) or 0
 
 
-def set_window_icon(hwnd: int, ico_path: str) -> None:
+def set_window_icon(hwnd: int, ico_path: str) -> list[int]:
+    handles: list[int] = []
     if not hwnd or not os.path.exists(ico_path):
-        return
+        return handles
     try:
         user32 = ctypes.windll.user32
         IMAGE_ICON = 1
@@ -219,10 +284,13 @@ def set_window_icon(hwnd: int, ico_path: str) -> None:
         hicon_small = user32.LoadImageW(0, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
         if hicon_big:
             user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
+            handles.append(hicon_big)
         if hicon_small:
             user32.SendMessageW(hwnd, WM_SETICON, 0, hicon_small)
+            handles.append(hicon_small)
     except Exception:
         pass
+    return handles
 
 
 def main() -> None:
@@ -245,6 +313,7 @@ def main() -> None:
         background_color="#121213",
     )
     api.bind_window(window)
+    guard.bind_window(window)
 
     def on_shown():
         # Small delay so WinForms/EdgeWebView2 HWND is fully created
@@ -252,7 +321,7 @@ def main() -> None:
             hwnd = find_own_hwnd("Antigravity")
             if hwnd:
                 guard.attach_hwnd(hwnd)
-                set_window_icon(hwnd, ico_file)
+                guard.register_icons(set_window_icon(hwnd, ico_file))
                 break
             time.sleep(0.15)
 
